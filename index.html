@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Production & Inventory Dashboard</title>
+    <style>
+      :root {
+    --bg-dark: #0f172a;
+    --sidebar-btn: #1e293b;
+    --accent: #3b82f6;
+    --success: #10b981;
+    --danger: #ef4444;
+}
+
+body { font-family: 'Inter', sans-serif; margin: 0; background: #f1f5f9; color: #1e293b; }
+.dashboard-wrapper { display: flex; min-height: 100vh; }
+
+/* Sidebar */
+.sidebar { width: 260px; background: var(--bg-dark); color: white; padding: 20px; display: flex; flex-direction: column; }
+.brand { font-size: 1.5rem; font-weight: 700; margin-bottom: 40px; color: var(--accent); letter-spacing: -1px; }
+.nav-btn { 
+    background: transparent; border: none; color: #94a3b8; padding: 14px; 
+    text-align: left; font-size: 1rem; cursor: pointer; border-radius: 8px; margin-bottom: 5px;
+}
+.nav-btn.active { background: var(--accent); color: white; font-weight: 600; }
+.nav-btn:hover:not(.active) { background: var(--sidebar-btn); color: white; }
+
+/* Main Content */
+.main-content { flex: 1; padding: 30px; }
+.header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 30px; }
+.stats-grid { display: flex; gap: 20px; }
+.stat-card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); min-width: 180px; }
+.stat-label { display: block; font-size: 0.8rem; color: #64748b; font-weight: 600; text-transform: uppercase; }
+.stat-value { font-size: 1.8rem; font-weight: 700; color: var(--bg-dark); }
+
+/* Table Section */
+.table-container { background: white; border-radius: 12px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.1); overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th { background: #f8fafc; padding: 15px; text-align: left; border-bottom: 2px solid #e2e8f0; font-size: 0.85rem; color: #475569; }
+td { padding: 12px 15px; border-bottom: 1px solid #f1f5f9; }
+
+input { border: 1px solid #cbd5e1; padding: 8px; border-radius: 6px; width: 100%; box-sizing: border-box; }
+.btn-add { background: var(--accent); color: white; border: none; padding: 12px 24px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+.btn-save { background: var(--success); color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; margin-right: 5px; }
+.btn-del { background: var(--danger); color: white; border: none; padding: 6px 12px; border-radius: 4px; cursor: pointer; }
+    </style>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+    <div class="dashboard-wrapper">
+        <aside class="sidebar">
+            <div class="brand">PRO-DASH v2.0</div>
+            <nav id="main-nav">
+                <button class="nav-btn active" data-tab="Packing">Packing</button>
+                <button class="nav-btn" data-tab="Shop Stoke">Shop Stoke</button>
+                <button class="nav-btn" data-tab="Embroidery">Embroidery</button>
+                <button class="nav-btn" data-tab="Reports">Reports</button>
+                <button class="nav-btn" data-tab="Crinkle">Crinkle</button>
+                <button class="nav-btn" data-tab="Fabric">Fabric Detail</button>
+            </nav>
+        </aside>
+
+        <main class="main-content">
+            <header class="header">
+                <div class="title-section">
+                    <h1 id="view-title">Packing</h1>
+                    <p id="view-date-label">Viewing records for today</p>
+                </div>
+                
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <span class="stat-label">Daily Total Quantity</span>
+                        <span class="stat-value" id="daily-qty">0</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-label">Active Batches</span>
+                        <span class="stat-value" id="active-count">0</span>
+                    </div>
+                </div>
+            </header>
+
+            <section class="controls">
+                <div class="filter-group">
+                    <label>Filter by Date:</label>
+                    <input type="date" id="global-date-filter">
+                </div>
+                <button class="btn-add" onclick="addNewRow()">+ Add New Record</button>
+            </section>
+
+            <div class="table-container">
+                <table id="data-table">
+                    <thead>
+                        <tr id="table-head">
+                            </tr>
+                    </thead>
+                    <tbody id="table-body">
+                        </tbody>
+                </table>
+            </div>
+        </main>
+    </div>
+    <script>
+      // Database state
+let inventoryData = JSON.parse(localStorage.getItem('businessDB')) || [];
+let activeTab = 'Packing';
+
+// Configuration for table columns per tab
+const tabConfig = {
+    'Packing': ['Date', 'Lot No', 'Volume', 'Quantity', 'Grade'],
+    'Shop Stoke': ['Date', 'Shop No', 'Pandi Name', 'Quantity'],
+    'Embroidery': ['Date', 'Embry Name', 'Base', 'Quantity'],
+    'Fabric': ['Date', 'Item', 'Party', 'Total Gaz']
+};
+
+document.addEventListener('DOMContentLoaded', () => {
+    // Set default date to today
+    const dateInput = document.getElementById('global-date-filter');
+    if (dateInput) {
+        dateInput.value = new Date().toISOString().split('T')[0];
+    }
+    
+    // Initialize Nav Buttons
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            const currentActive = document.querySelector('.nav-btn.active');
+            if (currentActive) currentActive.classList.remove('active');
+            
+            btn.classList.add('active');
+            activeTab = btn.getAttribute('data-tab');
+            renderDashboard();
+        });
+    });
+
+    document.getElementById('global-date-filter').addEventListener('change', renderDashboard);
+    renderDashboard();
+});
+
+function renderDashboard() {
+    document.getElementById('view-title').innerText = activeTab;
+    renderHeaders();
+    renderTable();
+}
+
+function renderHeaders() {
+    const headRow = document.getElementById('table-head');
+    const cols = tabConfig[activeTab] || ['Date', 'Description', 'Quantity'];
+    headRow.innerHTML = cols.map(c => `<th>${c}</th>`).join('') + `<th>Actions</th>`;
+}
+
+function renderTable() {
+    const tbody = document.getElementById('table-body');
+    const selectedDate = document.getElementById('global-date-filter').value;
+    tbody.innerHTML = '';
+    
+    let dailyTotal = 0;
+    let activeItems = 0;
+
+    // Filter data for current tab
+    const filtered = inventoryData.filter(item => item.tab === activeTab);
+
+    filtered.forEach((row) => {
+        // Daily total logic
+        if (row.date === selectedDate) {
+            dailyTotal += parseFloat(row.qty || 0);
+            activeItems++;
+        }
+
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+            <td><input type="date" value="${row.date}" onchange="updateData(${row.id}, 'date', this.value)"></td>
+            <td><input type="text" value="${row.col1}" placeholder="..." onchange="updateData(${row.id}, 'col1', this.value)"></td>
+            <td><input type="text" value="${row.col2}" placeholder="..." onchange="updateData(${row.id}, 'col2', this.value)"></td>
+            <td><input type="number" value="${row.qty}" onchange="updateData(${row.id}, 'qty', this.value)"></td>
+            <td><input type="text" value="${row.col3}" placeholder="..." onchange="updateData(${row.id}, 'col3', this.value)"></td>
+            <td>
+                <button class="btn-save" onclick="saveData()">Save</button>
+                <button class="btn-del" onclick="deleteRow(${row.id})">×</button>
+            </td>
+        `;
+        tbody.appendChild(tr);
+    });
+
+    document.getElementById('daily-qty').innerText = dailyTotal;
+    document.getElementById('active-count').innerText = activeItems;
+}
+
+function addNewRow() {
+    const newEntry = {
+        id: Date.now(),
+        tab: activeTab,
+        date: document.getElementById('global-date-filter').value,
+        col1: '', col2: '', col3: '', qty: 0
+    };
+    inventoryData.push(newEntry);
+    renderTable();
+}
+
+function updateData(id, field, value) {
+    const index = inventoryData.findIndex(i => i.id === id);
+    if (index !== -1) inventoryData[index][field] = value;
+}
+
+function saveData() {
+    localStorage.setItem('businessDB', JSON.stringify(inventoryData));
+    alert('Database Updated!');
+    renderDashboard();
+}
+
+function deleteRow(id) {
+    if(confirm('Delete this record?')) {
+        inventoryData = inventoryData.filter(i => i.id !== id);
+        saveData();
+    }
+}
+      
+      </script>
+</body>
+</html>
